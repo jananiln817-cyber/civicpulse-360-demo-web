@@ -683,6 +683,4 @@ def citizen_portal():
                     photo
                 )
 
-                st.success(tr("success"))
-
-    
+                st.success(tr("success")) 
