@@ -3,9 +3,14 @@ import streamlit as st
 import sqlite3
 import uuid
 import re
-import os
+import hmac
 from datetime import datetime
-from streamlit_geolocation import streamlit_geolocation
+
+try:
+    from streamlit_geolocation import streamlit_geolocation
+except ImportError:
+    streamlit_geolocation = None
+
 
 # ==========================================
 # CIVICPULSE 360
@@ -29,32 +34,19 @@ DEPARTMENTS = {
     "General": "Municipal Administration Department"
 }
 
-STATUSES = [
-    "Submitted",
-    "In Progress",
-    "Resolved",
-    "Rejected"
-]
+STATUSES = ["Submitted", "In Progress", "Resolved", "Rejected"]
 
-LANGUAGES = [
-    "English", "Kannada", "Tamil", "Hindi", "Marathi"
-]
-
-# ==========================================
-# LANGUAGE TRANSLATIONS
-# ==========================================
+LANGUAGES = ["English", "Kannada", "Tamil", "Hindi", "Marathi"]
 
 TRANSLATIONS = {
     "English": {
-        "title": "CivicPulse 360",
         "citizen": "Citizen Portal",
-        "intro": "Report civic problems in your area. No name registration required.",
+        "intro": "Report civic problems in your area. No registration required.",
         "settings": "⚙️ Settings",
         "language": "Language",
         "appearance": "Appearance",
         "location": "📍 Complaint Location",
         "gps": "📍 Use My Current Location",
-        "gps_received": "GPS location received!",
         "report": "📝 Report a Civic Problem",
         "description": "Describe your complaint",
         "area": "Area / Locality",
@@ -62,30 +54,23 @@ TRANSLATIONS = {
         "submit": "Submit Complaint",
         "tracking": "🔍 Track Your Complaint",
         "track_button": "Check Complaint Status",
-        "receipt": "Your Complaint Receipt",
-        "success": "Complaint submitted successfully!",
         "admin": "Administrator Portal",
         "login": "Administrator Login",
         "password": "Admin Password",
         "login_button": "Login",
-        "logout": "Logout",
         "dashboard": "📊 Admin Dashboard",
         "records": "📋 Complaint Records",
-        "search": "🔎 Search Complaint",
         "department": "📬 Department Inbox",
-        "save": "Save Status",
-        "status": "Update Complaint Status"
+        "logout": "Logout"
     },
     "Kannada": {
-        "title": "CivicPulse 360",
         "citizen": "ನಾಗರಿಕರ ಪೋರ್ಟಲ್",
-        "intro": "ನಿಮ್ಮ ಪ್ರದೇಶದ ನಾಗರಿಕ ಸಮಸ್ಯೆಗಳನ್ನು ವರದಿ ಮಾಡಿ. ಹೆಸರು ನೋಂದಣಿ ಅಗತ್ಯವಿಲ್ಲ.",
+        "intro": "ನಿಮ್ಮ ಪ್ರದೇಶದ ನಾಗರಿಕ ಸಮಸ್ಯೆಗಳನ್ನು ವರದಿ ಮಾಡಿ.",
         "settings": "⚙️ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
         "language": "ಭಾಷೆ",
         "appearance": "ವಿನ್ಯಾಸ",
         "location": "📍 ದೂರು ಸ್ಥಳ",
         "gps": "📍 ನನ್ನ ಪ್ರಸ್ತುತ ಸ್ಥಳ ಬಳಸಿ",
-        "gps_received": "ಸ್ಥಳ ದೊರೆತಿದೆ!",
         "report": "📝 ನಾಗರಿಕ ಸಮಸ್ಯೆ ವರದಿ ಮಾಡಿ",
         "description": "ನಿಮ್ಮ ದೂರನ್ನು ವಿವರಿಸಿ",
         "area": "ಪ್ರದೇಶ / ಸ್ಥಳ",
@@ -93,22 +78,16 @@ TRANSLATIONS = {
         "submit": "ದೂರು ಸಲ್ಲಿಸಿ",
         "tracking": "🔍 ನಿಮ್ಮ ದೂರನ್ನು ಪರಿಶೀಲಿಸಿ",
         "track_button": "ದೂರಿನ ಸ್ಥಿತಿ ಪರಿಶೀಲಿಸಿ",
-        "receipt": "ನಿಮ್ಮ ದೂರು ರಸೀದಿ",
-        "success": "ದೂರು ಯಶಸ್ವಿಯಾಗಿ ಸಲ್ಲಿಸಲಾಗಿದೆ!",
         "admin": "ನಿರ್ವಾಹಕ ಪೋರ್ಟಲ್",
         "login": "ನಿರ್ವಾಹಕರ ಲಾಗಿನ್",
         "password": "ನಿರ್ವಾಹಕ ಪಾಸ್‌ವರ್ಡ್",
         "login_button": "ಲಾಗಿನ್",
-        "logout": "ಲಾಗ್‌ಔಟ್",
         "dashboard": "📊 ನಿರ್ವಾಹಕ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್",
         "records": "📋 ದೂರು ದಾಖಲೆಗಳು",
-        "search": "🔎 ದೂರನ್ನು ಹುಡುಕಿ",
         "department": "📬 ಇಲಾಖೆಯ ಇನ್‌ಬಾಕ್ಸ್",
-        "save": "ಸ್ಥಿತಿಯನ್ನು ಉಳಿಸಿ",
-        "status": "ದೂರಿನ ಸ್ಥಿತಿಯನ್ನು ನವೀಕರಿಸಿ"
+        "logout": "ಲಾಗ್‌ಔಟ್"
     },
     "Tamil": {
-        "title": "CivicPulse 360",
         "citizen": "குடிமக்கள் தளம்",
         "intro": "உங்கள் பகுதியில் உள்ள குடிமைப் பிரச்சினைகளைப் புகாரளிக்கவும்.",
         "settings": "⚙️ அமைப்புகள்",
@@ -116,30 +95,23 @@ TRANSLATIONS = {
         "appearance": "தோற்றம்",
         "location": "📍 புகார் இடம்",
         "gps": "📍 எனது தற்போதைய இடத்தைப் பயன்படுத்து",
-        "gps_received": "இருப்பிடம் பெறப்பட்டது!",
         "report": "📝 குடிமைப் பிரச்சினையைப் புகாரளிக்கவும்",
         "description": "உங்கள் புகாரை விவரிக்கவும்",
         "area": "பகுதி / இடம்",
-        "upload": "புகைப்படத்தைப் பதிவேற்றவும் (விருப்பம்)",
+        "upload": "புகைப்படத்தைப் பதிவேற்றவும்",
         "submit": "புகாரைச் சமர்ப்பிக்கவும்",
         "tracking": "🔍 உங்கள் புகாரைக் கண்காணிக்கவும்",
         "track_button": "புகார் நிலையைச் சரிபார்க்கவும்",
-        "receipt": "உங்கள் புகார் ரசீது",
-        "success": "புகார் வெற்றிகரமாகச் சமர்ப்பிக்கப்பட்டது!",
         "admin": "நிர்வாகி தளம்",
         "login": "நிர்வாகி உள்நுழைவு",
         "password": "நிர்வாகி கடவுச்சொல்",
         "login_button": "உள்நுழை",
-        "logout": "வெளியேறு",
         "dashboard": "📊 நிர்வாகி டாஷ்போர்டு",
         "records": "📋 புகார் பதிவுகள்",
-        "search": "🔎 புகாரைத் தேடு",
         "department": "📬 துறைப் பெட்டி",
-        "save": "நிலையைச் சேமி",
-        "status": "புகார் நிலையைப் புதுப்பிக்கவும்"
+        "logout": "வெளியேறு"
     },
     "Hindi": {
-        "title": "CivicPulse 360",
         "citizen": "नागरिक पोर्टल",
         "intro": "अपने क्षेत्र की नागरिक समस्याओं की रिपोर्ट करें।",
         "settings": "⚙️ सेटिंग्स",
@@ -147,30 +119,23 @@ TRANSLATIONS = {
         "appearance": "थीम",
         "location": "📍 शिकायत का स्थान",
         "gps": "📍 मेरा वर्तमान स्थान उपयोग करें",
-        "gps_received": "स्थान प्राप्त हुआ!",
         "report": "📝 नागरिक समस्या की रिपोर्ट करें",
         "description": "अपनी शिकायत का विवरण दें",
         "area": "क्षेत्र / स्थान",
-        "upload": "फोटो अपलोड करें (वैकल्पिक)",
+        "upload": "फोटो अपलोड करें",
         "submit": "शिकायत जमा करें",
         "tracking": "🔍 अपनी शिकायत ट्रैक करें",
         "track_button": "शिकायत की स्थिति जांचें",
-        "receipt": "आपकी शिकायत की रसीद",
-        "success": "शिकायत सफलतापूर्वक जमा हुई!",
         "admin": "व्यवस्थापक पोर्टल",
         "login": "व्यवस्थापक लॉगिन",
         "password": "व्यवस्थापक पासवर्ड",
         "login_button": "लॉगिन",
-        "logout": "लॉगआउट",
         "dashboard": "📊 व्यवस्थापक डैशबोर्ड",
         "records": "📋 शिकायत रिकॉर्ड",
-        "search": "🔎 शिकायत खोजें",
         "department": "📬 विभाग इनबॉक्स",
-        "save": "स्थिति सहेजें",
-        "status": "शिकायत की स्थिति अपडेट करें"
+        "logout": "लॉगआउट"
     },
     "Marathi": {
-        "title": "CivicPulse 360",
         "citizen": "नागरिक पोर्टल",
         "intro": "तुमच्या परिसरातील नागरी समस्यांची तक्रार करा.",
         "settings": "⚙️ सेटिंग्ज",
@@ -178,38 +143,34 @@ TRANSLATIONS = {
         "appearance": "थीम",
         "location": "📍 तक्रारीचे ठिकाण",
         "gps": "📍 माझे सध्याचे स्थान वापरा",
-        "gps_received": "स्थान प्राप्त झाले!",
         "report": "📝 नागरी समस्येची तक्रार करा",
         "description": "तुमची तक्रार स्पष्ट करा",
         "area": "परिसर / ठिकाण",
-        "upload": "फोटो अपलोड करा (ऐच्छिक)",
+        "upload": "फोटो अपलोड करा",
         "submit": "तक्रार सबमिट करा",
         "tracking": "🔍 तुमची तक्रार तपासा",
         "track_button": "तक्रारीची स्थिती तपासा",
-        "receipt": "तुमची तक्रार पावती",
-        "success": "तक्रार यशस्वीरित्या सबमिट झाली!",
         "admin": "प्रशासक पोर्टल",
         "login": "प्रशासक लॉगिन",
         "password": "प्रशासक पासवर्ड",
         "login_button": "लॉगिन",
-        "logout": "लॉगआउट",
         "dashboard": "📊 प्रशासक डॅशबोर्ड",
         "records": "📋 तक्रार नोंदी",
-        "search": "🔎 तक्रार शोधा",
         "department": "📬 विभाग इनबॉक्स",
-        "save": "स्थिती जतन करा",
-        "status": "तक्रारीची स्थिती अद्यतनित करा"
+        "logout": "लॉगआउट"
     }
 }
 
+
 def tr(key):
     language = st.session_state.get("language", "English")
-    return TRANSLATIONS.get(language, TRANSLATIONS["English"]).get(
+    return TRANSLATIONS.get(language, {}).get(
         key, TRANSLATIONS["English"].get(key, key)
     )
 
+
 # ==========================================
-# DATABASE AND AUTOMATIC MIGRATION
+# DATABASE AND MIGRATION
 # ==========================================
 
 def connect():
@@ -222,24 +183,21 @@ def connect():
             area TEXT NOT NULL,
             category TEXT NOT NULL,
             department TEXT NOT NULL,
-            priority TEXT NOT NULL DEFAULT 'Medium',
-            status TEXT NOT NULL DEFAULT 'Submitted',
+            priority TEXT DEFAULT 'Medium',
+            status TEXT DEFAULT 'Submitted',
             latitude REAL,
             longitude REAL,
             photo BLOB,
             photo_type TEXT,
-            created_at TEXT NOT NULL
+            created_at TEXT
         )
     """)
 
-    # Check existing database columns
     columns = {
-        row[1] for row in conn.execute(
-            "PRAGMA table_info(complaints)"
-        ).fetchall()
+        row[1] for row in
+        conn.execute("PRAGMA table_info(complaints)").fetchall()
     }
 
-    # Add any missing columns without deleting old complaints
     migrations = {
         "id": "TEXT",
         "description": "TEXT DEFAULT ''",
@@ -261,7 +219,6 @@ def connect():
                 f"ALTER TABLE complaints ADD COLUMN {column} {definition}"
             )
 
-    # Repair older records with missing values
     conn.execute("""
         UPDATE complaints
         SET priority = 'Medium'
@@ -298,16 +255,12 @@ def connect():
         WHERE created_at IS NULL OR created_at = ''
     """, (datetime.now().strftime("%d-%m-%Y %I:%M %p"),))
 
-    conn.execute("""
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_complaints_id
-        ON complaints(id)
-    """)
-
     conn.commit()
     return conn
 
+
 # ==========================================
-# AI CLASSIFICATION
+# CLASSIFICATION AND PRIORITY
 # ==========================================
 
 def classify(description):
@@ -315,105 +268,72 @@ def classify(description):
     text = re.sub(r"[^a-z0-9\s]", " ", text)
     text = " ".join(text.split())
 
-    police_keywords = [
-        "abuse", "abusing", "abused",
-        "harassment", "harassing", "harass",
-        "threat", "threatening",
-        "violence", "violent", "assault",
-        "stalking", "molestation", "attack",
-        "eve teasing", "sexual harassment",
-        "women safety", "girl safety",
-        "unsafe for women", "unsafe for girls",
-        "public safety", "domestic violence",
-        "someone hitting", "someone beating",
-        "being followed", "being threatened"
-    ]
+    keywords = {
+        "Police": [
+            "abuse", "harassment", "threat", "violence",
+            "assault", "stalking", "molestation",
+            "eve teasing", "unsafe for women",
+            "women safety", "girl safety", "attack"
+        ],
+        "Drainage": [
+            "drain", "drainage", "sewage", "sewer",
+            "manhole", "overflowing drain"
+        ],
+        "Water": [
+            "water leakage", "water leak", "pipe burst",
+            "no water", "water supply", "contaminated water",
+            "dirty drinking water", "water shortage"
+        ],
+        "Electricity": [
+            "streetlight", "street light", "electricity",
+            "power cut", "power failure", "electric pole",
+            "electric wire"
+        ],
+        "Road": [
+            "pothole", "road damage", "broken road",
+            "damaged road", "road repair"
+        ],
+        "Sanitation": [
+            "garbage", "trash", "waste", "dustbin",
+            "litter", "rubbish", "cleaning",
+            "waste collection"
+        ]
+    }
 
-    if any(word in text for word in police_keywords):
-        return "Police"
-
-    drainage_keywords = [
-        "drain", "drainage", "sewage",
-        "sewer", "manhole", "overflowing drain"
-    ]
-
-    if any(word in text for word in drainage_keywords):
-        return "Drainage"
-
-    water_keywords = [
-        "water leakage", "water leak",
-        "pipe burst", "no water",
-        "water supply", "contaminated water",
-        "dirty drinking water", "water shortage"
-    ]
-
-    if any(word in text for word in water_keywords):
-        return "Water"
-
-    electricity_keywords = [
-        "streetlight", "street light",
-        "electricity", "power cut",
-        "power failure", "electric pole",
-        "electric wire"
-    ]
-
-    if any(word in text for word in electricity_keywords):
-        return "Electricity"
-
-    road_keywords = [
-        "pothole", "road damage",
-        "broken road", "damaged road",
-        "road repair", "road condition"
-    ]
-
-    if any(word in text for word in road_keywords):
-        return "Road"
-
-    sanitation_keywords = [
-        "garbage", "trash", "waste",
-        "dustbin", "litter", "rubbish",
-        "dirty market", "dirty street",
-        "cleaning", "waste collection",
-        "garbage collection"
-    ]
-
-    if any(word in text for word in sanitation_keywords):
-        return "Sanitation"
+    for category, words in keywords.items():
+        if any(word in text for word in words):
+            return category
 
     return "General"
 
-# ==========================================
-# PRIORITY DETECTION
-# ==========================================
 
 def priority(description, category):
     text = description.lower()
 
-    critical_keywords = [
+    critical = [
         "immediate danger", "life threatening",
         "electric shock", "severe flooding",
-        "contaminated drinking water",
-        "serious assault", "fire emergency"
+        "contaminated drinking water", "fire emergency"
     ]
 
-    high_keywords = [
-        "abuse", "abusing", "harassment",
-        "threat", "violence", "assault",
-        "stalking", "molestation", "overflow",
-        "burst", "blocked", "sewage",
+    high = [
+        "abuse", "harassment", "threat", "violence",
+        "assault", "stalking", "molestation",
+        "overflow", "burst", "blocked", "sewage",
         "major leakage", "road collapse"
     ]
 
-    if any(word in text for word in critical_keywords):
+    if any(word in text for word in critical):
         return "Critical"
 
-    if any(word in text for word in high_keywords):
+    if any(word in text for word in high):
         return "High"
 
     if category in ["Police", "Water", "Drainage"]:
         return "High"
 
     return "Medium"
+
 
 # ==========================================
 # SUBMIT COMPLAINT
@@ -456,37 +376,30 @@ def submit_complaint(description, area, latitude, longitude, photo):
         ))
 
         conn.commit()
-
     finally:
         conn.close()
 
     return complaint_id, category, department, level
 
+
 # ==========================================
-# GET COMPLAINTS
+# READ AND UPDATE COMPLAINTS
 # ==========================================
 
 def get_complaints():
     conn = connect()
 
     try:
-        rows = conn.execute("""
+        return conn.execute("""
             SELECT id, description, area, category,
-            department, priority, status,
-            latitude, longitude, photo,
-            photo_type, created_at
+            department, priority, status, latitude,
+            longitude, photo, photo_type, created_at
             FROM complaints
             ORDER BY rowid DESC
         """).fetchall()
-
-        return rows
-
     finally:
         conn.close()
 
-# ==========================================
-# UPDATE STATUS
-# ==========================================
 
 def update_status(cid, status):
     conn = connect()
@@ -497,12 +410,12 @@ def update_status(cid, status):
             (status, cid)
         )
         conn.commit()
-
     finally:
         conn.close()
 
+
 # ==========================================
-# THEME SETTINGS
+# THEME
 # ==========================================
 
 def apply_theme():
@@ -512,12 +425,10 @@ def apply_theme():
         background = "#101827"
         foreground = "#F1F5F9"
         panel = "#1E293B"
-        border = "#334155"
     else:
         background = "#F8FAFC"
         foreground = "#172033"
         panel = "#FFFFFF"
-        border = "#DCE3EC"
 
     st.markdown(f"""
         <style>
@@ -525,45 +436,29 @@ def apply_theme():
             background-color: {background};
             color: {foreground};
         }}
-
         [data-testid="stHeader"] {{
             background-color: {background};
         }}
-
         [data-testid="stSidebar"] {{
             background-color: {panel};
         }}
-
         [data-testid="stExpander"] {{
             background-color: {panel};
-            border: 1px solid {border};
             border-radius: 12px;
         }}
-
-        div[data-testid="stForm"] {{
-            background-color: {panel};
-            border: 1px solid {border};
-            border-radius: 12px;
-            padding: 15px;
-        }}
-
-        .stTextInput label, .stTextArea label,
-        .stSelectbox label, .stFileUploader label {{
-            color: {foreground} !important;
-        }}
-
         h1, h2, h3, p, label {{
             color: {foreground};
         }}
         </style>
     """, unsafe_allow_html=True)
 
+
 # ==========================================
 # SETTINGS
 # ==========================================
 
 def settings_panel():
-    with st.expander(tr("settings"), expanded=False):
+    with st.expander(tr("settings")):
         st.selectbox(
             tr("language"),
             LANGUAGES,
@@ -576,19 +471,19 @@ def settings_panel():
             key="appearance"
         )
 
-        st.caption("Your preferences apply immediately to this session.")
+    apply_theme()
+
 
 # ==========================================
 # CITIZEN PORTAL
 # ==========================================
 
 def citizen_portal():
-    st.title("🏙️ " + tr("title"))
+    st.title("🏙️ CivicPulse 360")
     st.subheader(tr("citizen"))
     st.write(tr("intro"))
 
     settings_panel()
-    apply_theme()
 
     st.divider()
     st.subheader(tr("location"))
@@ -596,13 +491,13 @@ def citizen_portal():
     if "gps" not in st.session_state:
         st.session_state.gps = None
 
-    if "request_gps" not in st.session_state:
-        st.session_state.request_gps = False
-
     if st.button(tr("gps")):
-        st.session_state.request_gps = True
+        if streamlit_geolocation is None:
+            st.warning("GPS package is unavailable. Enter your area manually.")
+        else:
+            st.session_state.request_gps = True
 
-    if st.session_state.request_gps:
+    if st.session_state.get("request_gps", False):
         try:
             location = streamlit_geolocation()
 
@@ -615,30 +510,20 @@ def citizen_portal():
                     location["latitude"],
                     location["longitude"]
                 )
-
                 st.session_state.request_gps = False
-                st.success(tr("gps_received"))
+                st.success("GPS location received!")
 
             else:
-                st.info(
-                    "Allow location permission in your browser "
-                    "and wait for the location to load."
-                )
+                st.info("Allow location permission in your browser and wait.")
 
         except Exception:
-            st.error(
-                "GPS unavailable. You can enter your area manually."
-            )
+            st.warning("GPS unavailable. Enter your area manually.")
 
     gps = st.session_state.gps
 
     if gps:
-        st.success(f"GPS: {gps[0]:.6f}, {gps[1]:.6f}")
-
-        st.map([{
-            "lat": gps[0],
-            "lon": gps[1]
-        }])
+        st.success(f"Location: {gps[0]:.6f}, {gps[1]:.6f}")
+        st.map([{"lat": gps[0], "lon": gps[1]}])
 
     st.divider()
     st.subheader(tr("report"))
@@ -646,7 +531,7 @@ def citizen_portal():
     with st.form("citizen_complaint", clear_on_submit=True):
         description = st.text_area(
             tr("description"),
-            placeholder="Example: Someone is abusing a girl in the market."
+            placeholder="Example: Garbage collection is not happening."
         )
 
         area = st.text_input(
@@ -683,4 +568,125 @@ def citizen_portal():
                     photo
                 )
 
-                st.success(tr("success")) 
+                st.success("Complaint submitted successfully!")
+
+                st.subheader("Your Complaint Receipt")
+                st.code(cid)
+                st.write("**Category:**", category)
+                st.write("**Department:**", department)
+                st.write("**Priority:**", level)
+                st.write("**Status:** Submitted")
+                st.info("Save your Complaint ID to track your complaint.")
+
+            except Exception as e:
+                st.error(f"Complaint submission failed: {e}")
+
+    # Complaint tracking
+    st.divider()
+    st.subheader(tr("tracking"))
+
+    tracking_id = st.text_input("Enter your Complaint ID")
+
+    if st.button(tr("track_button")):
+        if not tracking_id.strip():
+            st.warning("Please enter your Complaint ID.")
+        else:
+            records = get_complaints()
+            found = next(
+                (r for r in records if r[0] == tracking_id.strip().upper()),
+                None
+            )
+
+            if found:
+                st.success("Complaint found!")
+                st.write("**Description:**", found[1])
+                st.write("**Area:**", found[2])
+                st.write("**Category:**", found[3])
+                st.write("**Department:**", found[4])
+                st.write("**Priority:**", found[5])
+                st.write("**Status:**", found[6])
+                st.write("**Submitted:**", found[11])
+            else:
+                st.error("Complaint ID not found.")
+
+
+# ==========================================
+# ADMIN LOGIN
+# ==========================================
+
+def get_admin_password():
+    try:
+        return st.secrets.get("ADMIN_PASSWORD", "")
+    except Exception:
+        return ""
+
+
+def admin_portal():
+    st.title("🏙️ CivicPulse 360")
+    st.subheader(tr("admin"))
+
+    settings_panel()
+
+    if not st.session_state.get("admin_logged_in", False):
+        st.subheader(tr("login"))
+
+        password = st.text_input(
+            tr("password"),
+            type="password"
+        )
+
+        if st.button(tr("login_button"), use_container_width=True):
+            saved_password = get_admin_password()
+
+            if not saved_password:
+                st.error("Admin password is not configured in Streamlit Secrets.")
+
+            elif hmac.compare_digest(password, saved_password):
+                st.session_state.admin_logged_in = True
+                st.rerun()
+
+            else:
+                st.error("Incorrect password.")
+
+        return
+
+    if st.button(tr("logout")):
+        st.session_state.admin_logged_in = False
+        st.rerun()
+
+    records = get_complaints()
+
+    st.divider()
+    st.subheader(tr("dashboard"))
+
+    total = len(records)
+    pending = sum(1 for r in records if r[6] in ["Submitted", "In Progress"])
+    resolved = sum(1 for r in records if r[6] == "Resolved")
+    critical = sum(1 for r in records if r[5] == "Critical")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total Complaints", total)
+    c2.metric("Pending", pending)
+    c3.metric("Resolved", resolved)
+    c4.metric("Critical Priority", critical)
+
+    st.divider()
+    st.subheader(tr("records"))
+
+    if records:
+        import pandas as pd
+
+        df = pd.DataFrame(
+            [r[:9] + (r[11],) for r in records],
+            columns=[
+                "Complaint ID", "Description", "Area",
+                "Category", "Department", "Priority",
+                "Status", "Latitude", "Longitude", "Date"
+            ]
+        )
+
+        st.dataframe(df, use_container_width=True)
+
+        st.download_button(
+            "⬇️ Download Complaint Records",
+            data=
