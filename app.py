@@ -684,8 +684,5 @@ def citizen_portal():
                 )
 
                 st.success(tr("success"))
-             
-
-    
 
     
