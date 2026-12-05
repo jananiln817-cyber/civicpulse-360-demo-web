@@ -1,5 +1,5 @@
 
-treamlit
+streamlit
 streamlit-geolocation
 scikit-learn
 pandas
